@@ -26,7 +26,22 @@
       <summary>Width of the category column in pixels</summary>
     </key>
 
-    <!-- Appearance -->
+    <!-- Theme (the shared Sedge theme picker) -->
+    <key name="theme" type="s">
+      <default>'sedge'</default>
+      <summary>Color theme</summary>
+      <description>The menu and the settings window use its colors. A menu color picked below (background, text, accent) takes the place of the theme's.</description>
+    </key>
+    <key name="scheme" type="s">
+      <default>'system'</default>
+      <summary>Light, dark or system, for the Sedge theme</summary>
+    </key>
+    <key name="accent" type="s">
+      <default>''</default>
+      <summary>Accent color for the theme, empty for the theme's own</summary>
+    </key>
+
+    <!-- Appearance. The three colors follow the theme until you pick your own. -->
     <key name="background-color" type="s">
       <default>'#18201c'</default>
       <summary>Menu background color</summary>

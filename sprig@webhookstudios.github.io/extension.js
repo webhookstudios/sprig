@@ -1,3 +1,4 @@
+import Gio from 'gi://Gio';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
 import Clutter from 'gi://Clutter';
@@ -12,6 +13,7 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
 
 import {allGroups, autoGroup, parseOverrides} from './groups.js';
+import {menuColor} from './colors.js';
 
 function parseHex(hex, fallback) {
     const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex ?? '') ?? fallback;
@@ -20,11 +22,12 @@ function parseHex(hex, fallback) {
 
 const rgba = ([r, g, b], a) => `rgba(${r},${g},${b},${a})`;
 
-// Colors for everything in the menu, derived from the settings.
-function makePalette(s) {
-    const text = parseHex(s.get_string('text-color'), ['','ff','ff','ff']);
-    const bg = parseHex(s.get_string('background-color'), ['','24','24','28']);
-    const accent = parseHex(s.get_string('accent-color'), ['','35','84','e4']);
+// Colors for everything in the menu, derived from the settings: the theme's colors, or the
+// ones picked under Look in Sprig's settings. `dark` is whether the desktop is dark.
+function makePalette(s, dark) {
+    const text = parseHex(menuColor(s, 'text-color', dark), ['','ff','ff','ff']);
+    const bg = parseHex(menuColor(s, 'background-color', dark), ['','24','24','28']);
+    const accent = parseHex(menuColor(s, 'accent-color', dark), ['','35','84','e4']);
     const luma = (0.299 * accent[0] + 0.587 * accent[1] + 0.114 * accent[2]) / 255;
     return {
         bg: rgba(bg, s.get_int('background-opacity') / 100),
@@ -48,6 +51,7 @@ class AppMenuButton extends PanelMenu.Button {
     _init(settings) {
         super._init(0.0, 'Sprig', false);
         this._settings = settings;
+        this._iface = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
 
         const box = new St.BoxLayout({style_class: 'panel-status-menu-box'});
         box.add_child(new St.Icon({icon_name: 'view-app-grid-symbolic', style_class: 'system-status-icon'}));
@@ -67,6 +71,8 @@ class AppMenuButton extends PanelMenu.Button {
         this._installedId = this._appSys.connect('installed-changed', () => { this._dirty = true; });
         this._favsId = this._favs.connect('changed', () => { if (this._apps) this._rebuildSoon(); });
         this._settingsId = this._settings.connect('changed', () => this._rebuildSoon());
+        // The Sedge theme can follow the desktop's light or dark style.
+        this._ifaceId = this._iface.connect('changed::color-scheme', () => this._rebuildSoon());
         this._dirty = true;
 
         this.menu.connect('open-state-changed', (_m, open) => {
@@ -96,7 +102,7 @@ class AppMenuButton extends PanelMenu.Button {
     // Sizes and colors. Everything is styled inline so it follows the settings.
     _applySettings() {
         const s = this._settings;
-        const P = this._p = makePalette(s);
+        const P = this._p = makePalette(s, this._iface.get_string('color-scheme') === 'prefer-dark');
         this._iconSize = s.get_int('icon-size');
         this._showSub = s.get_boolean('show-descriptions');
 
@@ -388,7 +394,9 @@ class AppMenuButton extends PanelMenu.Button {
         if (this._installedId) this._appSys.disconnect(this._installedId);
         if (this._favsId) this._favs.disconnect(this._favsId);
         if (this._settingsId) this._settings.disconnect(this._settingsId);
-        this._installedId = this._favsId = this._settingsId = null;
+        if (this._ifaceId) this._iface.disconnect(this._ifaceId);
+        this._installedId = this._favsId = this._settingsId = this._ifaceId = null;
+        this._iface = null;
         super.destroy();
     }
 });

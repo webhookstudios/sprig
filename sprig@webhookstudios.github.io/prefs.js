@@ -6,6 +6,9 @@ import Gtk from 'gi://Gtk';
 
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 import {applyToWindow as applySedge} from './sedge/sedge.js';
+import {GSettingsStore, desktopDark} from './sedge/themes.js';
+import {themeWindow, themeGroup} from './sedge/theme-picker.js';
+import {isOwnColor, menuColor} from './colors.js';
 
 import {BUILTIN_GROUPS, allGroups, autoGroup, parseOverrides, serializeOverrides, CUSTOM_PREFIX}
     from './groups.js';
@@ -55,25 +58,45 @@ function toHex(rgba) {
     return `#${part(rgba.red)}${part(rgba.green)}${part(rgba.blue)}`;
 }
 
+// A menu color. It shows the theme's color until you pick your own; the undo button hands it
+// back to the theme.
 function colorRow(settings, key, title) {
     const button = new Gtk.ColorDialogButton({
         dialog: new Gtk.ColorDialog({with_alpha: false}),
         valign: Gtk.Align.CENTER,
     });
+    const back = new Gtk.Button({
+        icon_name: 'edit-undo-symbolic', valign: Gtk.Align.CENTER, css_classes: ['flat'],
+        tooltip_text: 'Use the theme’s color',
+    });
+    back.connect('clicked', () => settings.reset(key));
+    const row = new Adw.ActionRow({title, activatable_widget: button});
+    row.add_suffix(back);
+    row.add_suffix(button);
+
+    let showing = false;
     const show = () => {
+        const own = isOwnColor(settings, key);
+        row.subtitle = own ? 'Your color' : 'From the theme';
+        back.visible = own;
         const rgba = new Gdk.RGBA();
-        if (rgba.parse(settings.get_string(key)) && toHex(rgba) !== toHex(button.rgba))
+        if (rgba.parse(menuColor(settings, key, desktopDark())) && toHex(rgba) !== toHex(button.rgba)) {
+            showing = true;   // showing the theme's color is not picking one
             button.rgba = rgba;
+            showing = false;
+        }
     };
-    show();
-    settings.connect(`changed::${key}`, show);
     button.connect('notify::rgba', () => {
         const hex = toHex(button.rgba);
-        if (hex !== settings.get_string(key))
+        if (!showing && hex !== menuColor(settings, key, desktopDark()))
             settings.set_string(key, hex);
     });
-    const row = new Adw.ActionRow({title, activatable_widget: button});
-    row.add_suffix(button);
+    for (const k of [key, 'theme', 'scheme', 'accent'])
+        settings.connect(`changed::${k}`, show);
+    const style = Adw.StyleManager.get_default();
+    const darkId = style.connect('notify::dark', show);
+    row.connect('destroy', () => style.disconnect(darkId));
+    show();
     return row;
 }
 
@@ -131,8 +154,13 @@ function shortcutRow(window, settings, key, title, subtitle) {
 
 // ---- Pages ---------------------------------------------------------------
 
-function appearancePage(window, settings) {
+function appearancePage(window, settings, store) {
     const page = new Adw.PreferencesPage({title: 'Appearance', icon_name: 'preferences-desktop-appearance-symbolic'});
+
+    page.add(themeGroup(store, {
+        title: 'Theme',
+        description: 'Colors for the menu and this window. A menu color you pick under Look takes the place of the theme’s.',
+    }));
 
     const button = new Adw.PreferencesGroup({title: 'Top bar button'});
     button.add(entryRow(settings, 'panel-label', 'Button text'));
@@ -149,7 +177,10 @@ function appearancePage(window, settings) {
 
     const reset = new Gtk.Button({label: 'Reset', valign: Gtk.Align.CENTER, css_classes: ['flat']});
     reset.connect('clicked', () => APPEARANCE_KEYS.forEach(k => settings.reset(k)));
-    const look = new Adw.PreferencesGroup({title: 'Look', header_suffix: reset});
+    const look = new Adw.PreferencesGroup({
+        title: 'Look', header_suffix: reset,
+        description: 'The colors follow the theme until you pick your own. Reset hands them back to the theme.',
+    });
     for (const [key, title] of COLORS)
         look.add(colorRow(settings, key, title));
     look.add(spinRow(settings, 'background-opacity', 'Background opacity', 'Percent', 5));
@@ -305,8 +336,14 @@ export default class SprigPreferences extends ExtensionPreferences {
         applySedge(window, `${this.path}/sedge`);
         window.set_title('Sprig');
         const settings = this.getSettings();
+        const store = new GSettingsStore(settings);
+        themeWindow(window, store, 'sprig');
+        window.connect('close-request', () => {
+            store.destroy();
+            return false;
+        });
         window.set_default_size(680, 760);
-        window.add(appearancePage(window, settings));
+        window.add(appearancePage(window, settings, store));
         window.add(categoriesPage(settings));
         window.add(appsPage(settings));
     }
