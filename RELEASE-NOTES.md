@@ -1,11 +1,15 @@
-# Sprig 1.1.3
+# Sprig 1.2.0
 
-A new app icon. Everything else works exactly as before.
+Sprig now has a theme picker. Everything else works as before.
 
-- The app icon is redrawn in the new Sedge style: a teal tile with a light symbol, the same size as before in the dock and the app grid.
+- Settings has a Theme group at the top of Appearance: twelve color themes, light, dark or system for the Sedge theme, and ten accent colors.
+- The menu's background, text and accent colors now follow the theme, unless you picked your own under Look.
+- Each color you picked has an undo button, and Reset hands all three back to the theme.
 
 Install:
 
 ```bash
-sudo apt install ./sprig_1.1.3_all.deb
+sudo apt install ./sprig_1.2.0_all.deb
 ```
+
+Log out and back in after installing, so GNOME loads the new version.
