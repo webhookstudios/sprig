@@ -6,7 +6,7 @@ import Gtk from 'gi://Gtk';
 
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 import {applyToWindow as applySedge} from './sedge/sedge.js';
-import {GSettingsStore, desktopDark} from './sedge/themes.js';
+import {GSettingsStore, SharedStore, desktopDark} from './sedge/themes.js';
 import {themeWindow, themeGroup} from './sedge/theme-picker.js';
 import {isOwnColor, menuColor} from './colors.js';
 
@@ -336,7 +336,7 @@ export default class SprigPreferences extends ExtensionPreferences {
         applySedge(window, `${this.path}/sedge`);
         window.set_title('Sprig');
         const settings = this.getSettings();
-        const store = new GSettingsStore(settings);
+        const store = new SharedStore('io.github.webhookstudios.Sprig', 'Sprig', new GSettingsStore(settings));
         themeWindow(window, store, 'sprig');
         window.connect('close-request', () => {
             store.destroy();
